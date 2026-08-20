@@ -1,0 +1,136 @@
+import type { CommandEntry } from "../schema";
+
+export const pythonCommands: CommandEntry[] = [
+  {
+    id: "python3-run-script",
+    command: "python3 script.py",
+    syntax: "python3 <script.py> [args...]",
+    description:
+      "Runs a Python script as a new process using the Python 3 interpreter. Any command-line arguments after the filename are made available to the script via `sys.argv`.",
+    example: "$ python3 healthcheck.py --config prod.yaml\n2026-08-17 09:12:03 INFO All 6 endpoints healthy",
+    devOpsUseCase: "Executing an automation script (a health check, a cleanup job, a deploy helper) directly from a terminal or a CI pipeline step.",
+    productionUseCase: "CI/CD pipeline steps and cron jobs invoke scripts with `python3` explicitly (never bare `python`) to avoid ambiguity on systems where `python` may point to Python 2 or not exist at all.",
+    commonMistake: "Using the bare `python` command, which on many modern Linux distributions either doesn't exist or points to an unexpected interpreter version, causing 'command not found' or subtle version-mismatch bugs.",
+    interviewQuestion: "Why do most production scripts and CI pipelines invoke `python3` explicitly instead of `python`?",
+  },
+  {
+    id: "pip-install-requirements",
+    command: "pip install -r requirements.txt",
+    syntax: "pip install -r <requirements-file> [--no-cache-dir]",
+    description:
+      "Installs every package (and pinned version, if specified) listed in a requirements file into the currently active Python environment, resolving and downloading each dependency from PyPI (or a configured internal index).",
+    example: "$ pip install -r requirements.txt\nCollecting requests==2.31.0\nCollecting pyyaml==6.0.1\nSuccessfully installed requests-2.31.0 pyyaml-6.0.1",
+    devOpsUseCase: "Reproducibly installing a script's or service's exact dependency set on a new machine, CI runner, or inside a Docker build stage.",
+    productionUseCase: "A Dockerfile typically runs `pip install -r requirements.txt` as its own layer, placed before `COPY . .`, so dependency installation is cached and only re-run when `requirements.txt` itself changes.",
+    commonMistake: "Installing packages ad hoc with plain `pip install requests` during development and never adding them to `requirements.txt`, so the script fails with `ModuleNotFoundError` the moment it runs anywhere else (a new CI runner, a teammate's machine, production).",
+    interviewQuestion: "Why should `requirements.txt` pin exact versions (`requests==2.31.0`) rather than leaving them unpinned for a production automation script?",
+  },
+  {
+    id: "python-venv",
+    command: "python -m venv venv",
+    syntax: "python -m venv <env-dir>",
+    description:
+      "Creates an isolated Python virtual environment in the given directory, with its own interpreter and site-packages, so dependencies installed for one project never conflict with another project's or the system's Python packages.",
+    example: "$ python -m venv venv\n$ source venv/bin/activate\n(venv) $ pip install -r requirements.txt",
+    devOpsUseCase: "Keeping a script's dependencies isolated from the system Python and from other scripts/projects on the same machine or CI runner.",
+    productionUseCase: "CI pipelines create a fresh virtual environment per build (or per cached layer in a Docker build) to guarantee no leftover packages from a previous job silently affect the current one.",
+    commonMistake: "Installing dependencies globally with `sudo pip install` instead of using a virtual environment, which can conflict with OS-level Python tooling and makes dependency versions inconsistent across machines.",
+    interviewQuestion: "What problem does a Python virtual environment solve, and what would break if every script on a shared machine installed dependencies into the global site-packages?",
+  },
+  {
+    id: "pytest",
+    command: "pytest",
+    syntax: "pytest [path] [-k expression] [-v] [--maxfail=N]",
+    description:
+      "Discovers and runs test functions/files (by default, files matching `test_*.py` or `*_test.py`) and reports pass/fail results with a non-zero exit code if any test fails.",
+    example: "$ pytest -v tests/\ntest_healthcheck.py::test_reports_failure_on_500 PASSED\n1 passed in 0.12s",
+    devOpsUseCase: "Running the automated test suite for an internal automation script or tool before it's trusted to run unattended in production.",
+    productionUseCase: "A CI pipeline step runs `pytest` and gates the merge/deploy on its exit code — a failing test suite blocks the pipeline from proceeding to build or deploy.",
+    commonMistake: "Writing automation scripts with zero test coverage because 'it's just a script,' then discovering a silent logic bug only after it has already run unattended in production for weeks.",
+    interviewQuestion: "How does a CI pipeline use `pytest`'s exit code to decide whether to proceed to the next stage?",
+  },
+  {
+    id: "pip-freeze",
+    command: "python -m pip freeze",
+    syntax: "python -m pip freeze [> requirements.txt]",
+    description:
+      "Lists every package currently installed in the active environment along with its exact installed version, in a format that can be redirected straight into a `requirements.txt` file.",
+    example: "$ python -m pip freeze\nPyYAML==6.0.1\nrequests==2.31.0\nurllib3==2.0.7",
+    devOpsUseCase: "Capturing the exact, fully-resolved set of dependency versions (including transitive dependencies) that a working script currently relies on.",
+    productionUseCase: "Generating a locked `requirements.txt` after manually verifying a set of dependency upgrades work, so the exact tested versions are what gets deployed everywhere else.",
+    commonMistake: "Running `pip freeze` in an environment that has extra packages installed for unrelated local work, and committing that bloated, inaccurate list as the project's `requirements.txt`.",
+    interviewQuestion: "What's the difference between the dependencies a developer explicitly installed and the full output of `pip freeze`, and why does that distinction matter for a clean requirements file?",
+  },
+  {
+    id: "subprocess-run",
+    command: "subprocess.run(...)",
+    syntax: "subprocess.run(args, capture_output=True, text=True, check=True, timeout=30)",
+    description:
+      "Runs an external command as a child process and waits for it to finish, optionally capturing its stdout/stderr as strings and raising `CalledProcessError` if it exits non-zero (when `check=True`).",
+    example: 'result = subprocess.run(\n    ["kubectl", "get", "pods", "-n", "prod"],\n    capture_output=True, text=True, check=True, timeout=30,\n)\nprint(result.stdout)',
+    devOpsUseCase: "Calling out to CLI tools (`kubectl`, `git`, `terraform`, `az`) from a Python automation script and reliably capturing their output and exit status.",
+    productionUseCase: "Wrapping `kubectl`/`az`/`terraform` invocations inside larger Python orchestration scripts so their output can be parsed, logged, and acted on programmatically rather than just printed to a terminal.",
+    commonMistake: "Omitting `timeout=`, so a hung or interactive sub-command (waiting on input, or a network call that never returns) blocks the entire script forever with no way to recover.",
+    interviewQuestion: "What does `subprocess.run(..., check=True)` do when the child process exits non-zero, and how should a script handle that?",
+  },
+  {
+    id: "requests-get",
+    command: "requests.get(...)",
+    syntax: "requests.get(url, headers=None, timeout=5, params=None)",
+    description:
+      "Sends an HTTP GET request to a URL and returns a `Response` object with `.status_code`, `.text`/`.json()`, and `.headers` — the standard way to call a REST API from Python.",
+    example: 'resp = requests.get("https://api.example.com/health", timeout=5)\nif resp.status_code != 200:\n    logging.error("Health check failed: %s", resp.status_code)',
+    devOpsUseCase: "Calling a service's health/status endpoint, a cloud provider's REST API, or an internal API from an automation or monitoring script.",
+    productionUseCase: "A monitoring script polls a list of service health endpoints on a schedule and pages/alerts based on which ones return a non-2xx status code or fail to respond within the timeout.",
+    commonMistake: "Not passing `timeout=`, which means a request to an unresponsive endpoint can hang the calling script indefinitely — `requests` does not time out by default.",
+    interviewQuestion: "Why must you always check `response.status_code` (or use `response.raise_for_status()`) after a `requests` call instead of assuming success just because no exception was raised?",
+  },
+  {
+    id: "yaml-safe-load",
+    command: "yaml.safe_load(...)",
+    syntax: "yaml.safe_load(stream)",
+    description:
+      "Parses a YAML string or file object into native Python data structures (dicts, lists, strings, numbers) — the safe counterpart to `yaml.load()`, which can execute arbitrary Python objects if given untrusted input.",
+    example: 'with open("config.yaml") as f:\n    config = yaml.safe_load(f)\nprint(config["endpoints"])',
+    devOpsUseCase: "Loading a script's configuration (a list of endpoints, namespaces, or thresholds) from a human-editable YAML file instead of hardcoding values in the script.",
+    productionUseCase: "Kubernetes manifests, Ansible playbooks, and CI pipeline definitions are all YAML — Python tooling that generates, validates, or post-processes these files relies on `yaml.safe_load`/`yaml.safe_dump`.",
+    commonMistake: "Using the plain `yaml.load(stream)` without specifying `Loader=yaml.SafeLoader` (or just calling `safe_load`), which can be tricked into deserializing arbitrary Python objects from untrusted YAML input — a real security risk.",
+    interviewQuestion: "Why does `yaml.safe_load` exist as a separate function from `yaml.load`, and what security risk does it specifically mitigate?",
+  },
+  {
+    id: "argparse-argumentparser",
+    command: "argparse.ArgumentParser()",
+    syntax: "parser = argparse.ArgumentParser(description=...); parser.add_argument(...)",
+    description:
+      "Builds a command-line argument parser that automatically handles flag parsing, type conversion, default values, required/optional arguments, and generates a `--help` message — the standard way to make a Python script a proper CLI tool.",
+    example: 'parser = argparse.ArgumentParser()\nparser.add_argument("--config", required=True)\nparser.add_argument("--dry-run", action="store_true")\nargs = parser.parse_args()',
+    devOpsUseCase: "Turning a one-off script into a reusable CLI tool that accepts a config file path, an environment name, or feature flags instead of hardcoded values.",
+    productionUseCase: "Internal DevOps tooling (deploy helpers, cleanup scripts, migration runners) exposes options like `--environment`, `--dry-run`, and `--config` via `argparse` so the same script is safely reusable across environments.",
+    commonMistake: "Reading arguments manually from `sys.argv` by index instead of using `argparse`, which breaks silently (wrong index, no validation) the moment someone calls the script with arguments in a different order or omits one.",
+    interviewQuestion: "What does `argparse` give you for free that manually parsing `sys.argv` does not?",
+  },
+  {
+    id: "logging-basicconfig",
+    command: "logging.basicConfig(...)",
+    syntax: 'logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")',
+    description:
+      "Configures the root logger's output level, format, and destination once at the start of a script — after this call, `logging.info(...)`, `logging.warning(...)`, and `logging.error(...)` calls anywhere in the script produce consistently formatted, timestamped output.",
+    example: 'logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")\nlogging.info("Starting health check run")\nlogging.error("Endpoint %s returned %s", url, resp.status_code)',
+    devOpsUseCase: "Producing timestamped, severity-tagged output from an unattended script so failures are visible and greppable in log aggregation tools (CloudWatch, Azure Monitor, ELK).",
+    productionUseCase: "A script running as a cron job or CI step logs via `logging` so its output lands in the system journal / CI log with a timestamp and level, letting an on-call engineer grep for `ERROR` lines during an incident.",
+    commonMistake: "Using bare `print()` statements throughout a script meant to run unattended — output has no timestamp or severity level, is easy to lose in a CI log, and can't be selectively filtered by level (e.g. show only warnings and above).",
+    interviewQuestion: "Why is `logging` preferred over `print()` for scripts that run unattended (cron, CI, scheduled automation)?",
+  },
+  {
+    id: "pathlib-path",
+    command: "pathlib.Path(...)",
+    syntax: "Path(base) / \"subdir\" / \"file.txt\"",
+    description:
+      "Represents a filesystem path as an object with methods (`.exists()`, `.read_text()`, `.mkdir(parents=True, exist_ok=True)`, `.glob()`) instead of manipulating raw strings with `os.path.join`/string concatenation — paths compose with the `/` operator and are OS-portable.",
+    example: 'from pathlib import Path\nconfig_path = Path("/etc/myapp") / "config.yaml"\nif config_path.exists():\n    data = config_path.read_text()',
+    devOpsUseCase: "Building and checking file paths for config files, log directories, or output artifacts in a script that needs to run correctly on both Linux CI runners and local Windows/Mac dev machines.",
+    productionUseCase: "Deployment and packaging scripts use `pathlib.Path` to construct output directories, ensure they exist (`mkdir(parents=True, exist_ok=True)`), and enumerate files (`glob('*.yaml')`) reliably across operating systems.",
+    commonMistake: "Concatenating path strings manually (`base_dir + \"/\" + filename`), which breaks on Windows (backslash separators) and mishandles edge cases like trailing slashes that `pathlib` handles correctly by design.",
+    interviewQuestion: "What advantages does `pathlib.Path` have over manipulating file paths as plain strings with `os.path.join`?",
+  },
+];
